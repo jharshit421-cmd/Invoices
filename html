@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Invoice to Excel Extractor</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --extra-bg: #fef3c7;
+      --extra-text: #92400e;
+    }
+
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
+
+    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .subtitle { margin: 0 0 24px; color: var(--muted); font-size: 0.95rem; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    .card h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+    .field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 220px; }
+    label { font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+
+    input[type="text"], input[type="password"], select {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.92rem;
+      outline: none;
+    }
+    input:focus, select:focus { border-color: var(--primary); }
+
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover { background: #15803d; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .btn-outline:hover { background: #f1f5f9; }
+    .btn-danger { background: #fee2e2; color: var(--danger); padding: 4px 8px; font-size: 0.78rem; }
+
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .tag {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #eff6ff; color: #1e40af;
+      border: 1px solid #bfdbfe; border-radius: 999px;
+      padding: 4px 10px; font-size: 0.82rem; font-weight: 500;
+    }
+    .tag button {
+      background: none; color: #1e40af; padding: 0 2px; font-size: 0.95rem; line-height: 1;
+    }
+
+    .dropzone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 32px 16px;
+      text-align: center;
+      background: #f8fafc;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone.dragover { border-color: var(--primary); background: #eff6ff; }
+    .dropzone p { margin: 6px 0; color: var(--muted); font-size: 0.92rem; }
+    .file-list { margin-top: 12px; font-size: 0.88rem; color: var(--muted); }
+
+    .status {
+      margin-top: 12px; padding: 10px 14px; border-radius: 8px;
+      font-size: 0.88rem; display: none;
+    }
+    .status.info { display: block; background: #eff6ff; color: #1e40af; }
+    .status.error { display: block; background: #fef2f2; color: #b91c1c; }
+    .status.success { display: block; background: #f0fdf4; color: #166534; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 700px; }
+    th, td { border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 8px 10px; text-align: left; white-space: nowrap; }
+    th { background: #f1f5f9; font-weight: 600; position: sticky; top: 0; }
+    th.extra-col { background: var(--extra-bg); color: var(--extra-text); }
+    td[contenteditable="true"]:focus { outline: 2px solid var(--primary); background: #fff; }
+    .badge-extra {
+      display: inline-block; font-size: 0.7rem; padding: 1px 6px; margin-left: 4px;
+      border-radius: 999px; background: #fde68a; color: var(--extra-text);
+    }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .hint { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Invoice Image to Excel Extractor</h1>
+    <p class="subtitle">Upload invoice images or PDFs. Standard fields map to your template, and any extra fields are added automatically as new columns.</p>
+
+    <!-- 1. API Settings -->
+    <div class="card">
+      <h2>1. API Configuration (Stored Locally in Your Browser)</h2>
+      <div class="row">
+        <div class="field">
+          <label for="apiKey">Gemini API Key (from Google AI Studio)</label>
+          <input type="password" id="apiKey" placeholder="Paste your Gemini API key..." />
+        </div>
+        <div class="field" style="max-width: 260px;">
+          <label for="modelSelect">Model</label>
+          <select id="modelSelect">
+            <option value="gemini-3.8-flash">gemini-3.8-flash (Recommended)</option>
+            <option value="gemini-3.7-flash">gemini-3.7-flash</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+          </select>
+        </div>
+        <button class="btn-outline" id="saveKeyBtn">Save Key</button>
+      </div>
+      <div class="hint">Your API key is saved only in your browser's localStorage and never uploaded to GitHub.</div>
+    </div>
+
+    <!-- 2. Standard Columns -->
+    <div class="card">
+      <h2>2. Standard Sheet Columns</h2>
+      <div class="tags" id="stdColumnsContainer"></div>
+      <div class="row">
+        <div class="field" style="max-width: 320px;">
+          <input type="text" id="newColInput" placeholder="Add a standard column (e.g., Due Date)" />
+        </div>
+        <button class="btn-outline" id="addColBtn">+ Add Column</button>
+        <button class="btn-outline" id="resetColsBtn">Reset Defaults</button>
+      </div>
+      <div class="hint">Any invoice field outside this list will automatically appear as an additional column (highlighted in yellow).</div>
+    </div>
+
+    <!-- 3. Upload Invoices -->
+    <div class="card">
+      <h2>3. Upload Invoices</h2>
+      <div class="dropzone" id="dropzone">
+        <strong>Click to select or drag &amp; drop invoice files here</strong>
+        <p>Supports JPG, PNG, WebP, and PDF (multiple files allowed)</p>
+        <input type="file" id="fileInput" accept="image/*,.pdf" multiple hidden />
+      </div>
+      <div class="file-list" id="fileList"></div>
+      <div class="row" style="margin-top: 14px;">
+        <button class="btn-primary" id="extractBtn" disabled>Extract Data from Invoices</button>
+        <button class="btn-outline" id="clearFilesBtn">Clear Selected Files</button>
+      </div>
+      <div class="status" id="statusBox"></div>
+    </div>
+
+    <!-- 4. Preview & Export -->
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin: 0;">4. Extracted Data Preview (<span id="rowCount">0</span> invoices)</h2>
+        <div class="row" style="gap: 8px;">
+          <button class="btn-outline" id="clearDataBtn">Clear Table</button>
+          <button class="btn-success" id="exportBtn" disabled>Download Excel (.xlsx)</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-bottom: 10px;">Tip: Click any cell below to edit values before downloading.</div>
+      <div class="table-wrap">
+        <table id="resultTable">
+          <thead></thead>
+          <tbody>
+            <tr><td style="color: var(--muted); padding: 20px;">No invoices extracted yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_STANDARD_COLUMNS = [
+      "Invoice Number",
+      "Invoice Date",
+      "Vendor Name",
+      "Vendor GSTIN",
+      "Buyer Name",
+      "Buyer GSTIN",
+      "Place of Supply",
+      "HSN/SAC",
+      "Taxable Value",
+      "CGST",
+      "SGST",
+      "IGST",
+      "Total Tax",
+      "Grand Total",
+      "Payment Terms"
+    ];
+
+    let standardColumns = JSON.parse(localStorage.getItem("inv_std_cols") || "null") || [...DEFAULT_STANDARD_COLUMNS];
+    let selectedFiles = [];
+    let extractedInvoices = []; // [{ fileName, standard: {}, additional: {}, lineItems: [] }]
+
+    // DOM refs
+    const apiKeyInput = document.getElementById("apiKey");
+    const modelSelect = document.getElementById("modelSelect");
+    const stdColumnsContainer = document.getElementById("stdColumnsContainer");
+    const newColInput = document.getElementById("newColInput");
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const fileListEl = document.getElementById("fileList");
+    const extractBtn = document.getElementById("extractBtn");
+    const exportBtn = document.getElementById("exportBtn");
+    const statusBox = document.getElementById("statusBox");
+    const resultTable = document.getElementById("resultTable");
+    const rowCountEl = document.getElementById("rowCount");
+
+    // Init saved settings
+    apiKeyInput.value = localStorage.getItem("inv_gemini_key") || "";
+    modelSelect.value = localStorage.getItem("inv_gemini_model") || "gemini-3.8-flash";
+
+    document.getElementById("saveKeyBtn").addEventListener("click", () => {
+      localStorage.setItem("inv_gemini_key", apiKeyInput.value.trim());
+      localStorage.setItem("inv_gemini_model", modelSelect.value);
+      showStatus("Settings saved locally in your browser.", "success");
+    });
+
+    modelSelect.addEventListener("change", () => {
+      localStorage.setItem("inv_gemini_model", modelSelect.value);
+    });
+
+    function showStatus(msg, type = "info") {
+      statusBox.textContent = msg;
+      statusBox.className = `status ${type}`;
+    }
+
+    // Standard columns management
+    function saveStandardColumns() {
+      localStorage.setItem("inv_std_cols", JSON.stringify(standardColumns));
+      renderStandardColumns();
+      renderTable();
+    }
+
+    function renderStandardColumns() {
+      stdColumnsContainer.innerHTML = "";
+      standardColumns.forEach((col, idx) => {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.innerHTML = `${escapeHtml(col)} <button title="Remove" data-idx="${idx}">&times;</button>`;
+        tag.querySelector("button").addEventListener("click", () => {
+          standardColumns.splice(idx, 1);
+          saveStandardColumns();
+        });
+        stdColumnsContainer.appendChild(tag);
+      });
+    }
+
+    document.getElementById("addColBtn").addEventListener("click", () => {
+      const val = newColInput.value.trim();
+      if (!val || standardColumns.includes(val)) return;
+      standardColumns.push(val);
+      newColInput.value = "";
+      saveStandardColumns();
+    });
+
+    newColInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("addColBtn").click();
+    });
+
+    document.getElementById("resetColsBtn").addEventListener("click", () => {
+      standardColumns = [...DEFAULT_STANDARD_COLUMNS];
+      saveStandardColumns();
+    });
+
+    // File handling
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      addFiles(e.dataTransfer.files);
+    });
+    fileInput.addEventListener("change", (e) => addFiles(e.target.files));
+
+    function addFiles(files) {
+      for (const f of files) {
+        selectedFiles.push(f);
+      }
+      renderFileList();
+    }
+
+    function renderFileList() {
+      if (!selectedFiles.length) {
+        fileListEl.textContent = "";
+        extractBtn.disabled = true;
+        return;
+      }
+      fileListEl.textContent = `Selected (${selectedFiles.length}): ` + selectedFiles.map(f => f.name).join(", ");
+      extractBtn.disabled = false;
+    }
+
+    document.getElementById("clearFilesBtn").addEventListener("click", () => {
+      selectedFiles = [];
+      fileInput.value = "";
+      renderFileList();
+    });
+
+    document.getElementById("clearDataBtn").addEventListener("click", () => {
+      extractedInvoices = [];
+      renderTable();
+    });
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Call Gemini API for one invoice
+    async function extractInvoice(file, apiKey, model) {
+      const base64Data = await fileToBase64(file);
+      const mimeType = file.type || "image/jpeg";
+
+      const prompt = `You are an expert invoice data extraction engine.
+Extract ALL fields from this invoice document accurately.
+
+Return ONLY valid JSON with this exact structure:
+{
+  "standard_fields": {
+    ${standardColumns.map(c => `"${c}": ""`).join(",\n    ")}
+  },
+  "additional_fields": {
+    "Example Extra Field": "value"
+  },
+  "line_items": [
+    {
+      "Description": "",
+      "HSN/SAC": "",
+      "Quantity": "",
+      "Rate": "",
+      "Taxable Amount": "",
+      "Tax Amount": "",
+      "Total Amount": ""
+    }
+  ]
+}
+
+Rules:
+1. Map matching invoice details into "standard_fields" using the EXACT key names listed above. Leave empty string "" if a standard field is not present on the invoice.
+2. Put ANY other invoice-level metadata, reference numbers, tax/shipping charges, or unique fields that do NOT fit into "standard_fields" inside "additional_fields" (for example: PO Number, E-Way Bill No, IRN, Ack No, Ack Date, Vehicle No, Delivery Note, Reverse Charge, Discount, Freight Charges, Round Off, Bank Name, IFSC, Due Date, Currency, etc.). Use clean, consistent Title Case key names.
+3. For numeric monetary amounts, return plain numbers without currency symbols or commas where possible (e.g., 12500.50).
+4. Extract all table rows into "line_items". If none exist, return an empty array [].`;
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: mimeType, data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: "application/json"
+          }
+        })
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`API ${response.status}: ${errText.slice(0, 200)}`);
+      }
+
+      const data = await response.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      const cleaned = rawText.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+      const parsed = JSON.parse(cleaned);
+
+      return {
+        fileName: file.name,
+        standard: parsed.standard_fields || {},
+        additional: parsed.additional_fields || {},
+        lineItems: Array.isArray(parsed.line_items) ? parsed.line_items : []
+      };
+    }
+
+    // Batch process
+    extractBtn.addEventListener("click", async () => {
+      const apiKey = apiKeyInput.value.trim();
+      const model = modelSelect.value;
+
+      if (!apiKey) {
+        showStatus("Please enter your Gemini API key first.", "error");
+        return;
+      }
+
+      localStorage.setItem("inv_gemini_key", apiKey);
+      extractBtn.disabled = true;
+
+      let successCount = 0;
+      const errors = [];
+
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
+        showStatus(`Processing ${i + 1} of ${selectedFiles.length}: ${file.name}...`, "info");
+        try {
+          const result = await extractInvoice(file, apiKey, model);
+          extractedInvoices.push(result);
+          successCount++;
+          renderTable();
+        } catch (err) {
+          console.error(err);
+          errors.push(`${file.name} (${err.message})`);
+        }
+      }
+
+      if (errors.length) {
+        showStatus(`Done: ${successCount} extracted, ${errors.length} failed -> ${errors.join(" | ")}`, "error");
+      } else {
+        showStatus(`Successfully extracted ${successCount} invoice(s).`, "success");
+      }
+
+      selectedFiles = [];
+      fileInput.value = "";
+      renderFileList();
+    });
+
+    // Collect union of all dynamically discovered additional columns
+    function getAdditionalColumns() {
+      const set = new Set();
+      const stdLower = new Set(standardColumns.map(c => c.toLowerCase()));
+      extractedInvoices.forEach(inv => {
+        Object.entries(inv.additional || {}).forEach(([k, v]) => {
+          if (v !== "" && v !== null && v !== undefined && !stdLower.has(k.toLowerCase())) {
+            set.add(k);
+          }
+        });
+      });
+      return Array.from(set);
+    }
+
+    function renderTable() {
+      const thead = resultTable.querySelector("thead");
+      const tbody = resultTable.querySelector("tbody");
+      rowCountEl.textContent = extractedInvoices.length;
+      exportBtn.disabled = extractedInvoices.length === 0;
+
+      if (!extractedInvoices.length) {
+        thead.innerHTML = "";
+        tbody.innerHTML = `<tr><td style="color: var(--muted); padding: 20px;">No invoices extracted yet.</td></tr>`;
+        return;
+      }
+
+      const extraCols = getAdditionalColumns();
+
+      // Header
+      let headerHtml = `<tr><th>Action</th><th>File Name</th>`;
+      standardColumns.forEach(col => {
+        headerHtml += `<th>${escapeHtml(col)}</th>`;
+      });
+      extraCols.forEach(col => {
+        headerHtml += `<th class="extra-col">${escapeHtml(col)} <span class="badge-extra">+ Extra</span></th>`;
+      });
+      headerHtml += `</tr>`;
+      thead.innerHTML = headerHtml;
+
+      // Body
+      tbody.innerHTML = "";
+      extractedInvoices.forEach((inv, rowIdx) => {
+        const tr = document.createElement("tr");
+
+        const actionTd = document.createElement("td");
+        const delBtn = document.createElement("button");
+        delBtn.className = "btn-danger";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", () => {
+          extractedInvoices.splice(rowIdx, 1);
+          renderTable();
+        });
+        actionTd.appendChild(delBtn);
+        tr.appendChild(actionTd);
+
+        const fileTd = document.createElement("td");
+        fileTd.textContent = inv.fileName;
+        tr.appendChild(fileTd);
+
+        standardColumns.forEach(col => {
+          const td = document.createElement("td");
+          td.contentEditable = "true";
+          td.textContent = inv.standard[col] ?? "";
+          td.addEventListener("blur", () => { inv.standard[col] = td.textContent.trim(); });
+          tr.appendChild(td);
+        });
+
+        extraCols.forEach(col => {
+          const td = document.createElement("td");
+          td.contentEditable = "true";
+          td.textContent = inv.additional[col] ?? "";
+          td.addEventListener("blur", () => { inv.additional[col] = td.textContent.trim(); });
+          tr.appendChild(td);
+        });
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    // Export to Excel (.xlsx)
+    exportBtn.addEventListener("click", () => {
+      const extraCols = getAdditionalColumns();
+      const allHeaders = ["File Name", ...standardColumns, ...extraCols];
+
+      // Sheet 1: Invoices Summary (1 row per invoice + dynamic extra columns)
+      const invoiceRows = extractedInvoices.map(inv => {
+        const row = { "File Name": inv.fileName };
+        standardColumns.forEach(col => { row[col] = formatCellValue(inv.standard[col]); });
+        extraCols.forEach(col => { row[col] = formatCellValue(inv.additional[col]); });
+        return row;
+      });
+
+      const wb = XLSX.utils.book_new();
+      const wsInvoices = XLSX.utils.json_to_sheet(invoiceRows, { header: allHeaders });
+      autoFitColumns(wsInvoices, allHeaders, invoiceRows);
+      XLSX.utils.book_append_sheet(wb, wsInvoices, "Invoices");
+
+      // Sheet 2: Line Items (if any exist)
+      const lineItemRows = [];
+      extractedInvoices.forEach(inv => {
+        const invNo = inv.standard["Invoice Number"] || "";
+        (inv.lineItems || []).forEach(item => {
+          lineItemRows.push({
+            "File Name": inv.fileName,
+            "Invoice Number": invNo,
+            ...item
+          });
+        });
+      });
+
+      if (lineItemRows.length > 0) {
+        const itemHeaders = Array.from(new Set(lineItemRows.flatMap(r => Object.keys(r))));
+        const wsItems = XLSX.utils.json_to_sheet(lineItemRows, { header: itemHeaders });
+        autoFitColumns(wsItems, itemHeaders, lineItemRows);
+        XLSX.utils.book_append_sheet(wb, wsItems, "Line Items");
+      }
+
+      const timestamp = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `Invoices_Extracted_${timestamp}.xlsx`);
+    });
+
+    function formatCellValue(val) {
+      if (val === null || val === undefined || val === "") return "";
+      const str = String(val).trim();
+      // Keep numeric values as numbers in Excel (avoid converting GSTIN/invoice numbers with leading zeros)
+      if (/^-?\d+(\.\d+)?$/.test(str) && !(str.length > 1 && str.startsWith("0") && !str.startsWith("0."))) {
+        return Number(str);
+      }
+      return str;
+    }
+
+    function autoFitColumns(ws, headers, rows) {
+      ws["!cols"] = headers.map(h => {
+        const maxLen = Math.max(
+          h.length,
+          ...rows.map(r => String(r[h] ?? "").length)
+        );
+        return { wch: Math.min(Math.max(maxLen + 3, 12), 45) };
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[s]));
+    }
+
+    renderStandardColumns();
+  </script>
+</body>
+</html>
